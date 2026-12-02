@@ -378,9 +378,6 @@ msgstr ""
 msgid "Block update servers by IP (L3)"
 msgstr ""
 
-msgid "Drop update server addresses directly. The list is refreshed by the router in the background."
-msgstr ""
-
 msgid "Answer every DNS request in the network from the router. Compatible with podkop (it needs clients to use the router DNS anyway)."
 msgstr ""
 
@@ -400,12 +397,6 @@ msgid "Refresh interval (minutes)"
 msgstr ""
 
 msgid "How often the update server address list and the console list are refreshed."
-msgstr ""
-
-msgid "Blocked domains"
-msgstr ""
-
-msgid "Blocked together with all subdomains. Default: ps5.update.playstation.net (system software only; games and patches use other domains)."
 msgstr ""
 
 msgid "Resolvers for the address list"
@@ -428,7 +419,6 @@ msgstr ""
 
 msgid "Blocks PlayStation 5 system software updates on the router. Games, patches, PSN and all other devices keep working."
 msgstr ""
-
 
 msgid "Payload sent to %s (%d bytes) and deleted from the router."
 msgstr ""
@@ -475,9 +465,6 @@ msgstr ""
 msgid "What to block (DNS)"
 msgstr ""
 
-msgid "<b>Updates only</b>: system software update servers; games, the store and PSN keep working. <b>All PSN servers</b>: also blocks downloads (incl. games), store, sign-in and social — the console is cut off from Sony. <b>Custom</b>: only the list below."
-msgstr ""
-
 msgid "Updates only (recommended)"
 msgstr ""
 
@@ -490,9 +477,6 @@ msgstr ""
 msgid "Extra blocked domains"
 msgstr ""
 
-msgid "Blocked together with all subdomains, on top of the preset above (for \"Custom\", this is the whole list)."
-msgstr ""
-
 msgid "Forced to %s. "
 msgstr ""
 
@@ -502,11 +486,17 @@ msgstr ""
 msgid "Force DNS to this server"
 msgstr ""
 
-msgid "Send the console's DNS to this server instead of the router (overrides podkop/AdGuard). Leave empty to use the router's dnsmasq. With a non-router server the built-in DNS block does not apply to the console — blocking then relies on the IP/DoT/DoH layers or that server's own filtering."
-msgstr ""
-
 msgid "router (dnsmasq)"
 msgstr ""
 
 msgid "Send the console's DNS to these server(s) instead of the router default (overrides podkop/AdGuard); with several, queries are spread across them. Leave empty to use the router's default dnsmasq. Make sure the server(s) are reachable — a dead server here means no DNS for the console. Queries for blocked domains are still blocked by the router."
+msgstr ""
+
+msgid "Drop the update download servers by IP address as well. Off by default: they sit on shared CDN addresses, so this can also break PSN sign-in, the store and online games. The list is refreshed by the router in the background."
+msgstr ""
+
+msgid "<b>Updates only</b>: the system update download servers; PSN sign-in, games and the store keep working. <b>All PSN servers</b>: also blocks downloads (incl. games), store, sign-in and social — the console is cut off from Sony. <b>Custom</b>: only the list below."
+msgstr ""
+
+msgid "Blocked together with all subdomains, on top of the preset above (for \"Custom\", this is the whole list). Do not add update.playstation.net or ps5.update.playstation.net: that also blocks the update-list servers and breaks the PSN connection (NW-102312-9)."
 msgstr ""

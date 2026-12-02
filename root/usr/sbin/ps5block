@@ -7,7 +7,7 @@
 # (mangle -150) and independent of zapret, so neither proxying nor DPI
 # bypass can carry console update traffic around the block.
 
-VERSION="1.5.1"
+VERSION="1.6.0"
 TABLE="ps5block"
 SHARE="/usr/share/ps5block"
 OUI_FILE="$SHARE/oui.txt"
@@ -60,7 +60,10 @@ layer() {
 		def=0; [ "$1" = "force_dns" ] && def=1
 		cfg "global_$1" "$def"
 	else
-		cfg "$1" 1
+		# L3 is off unless asked for: update servers share CDN addresses with
+		# PSN, the store and games, so dropping them by IP can break those
+		def=1; [ "$1" = "l3_block" ] && def=0
+		cfg "$1" "$def"
 	fi
 }
 
@@ -432,8 +435,13 @@ set_count() {
 # hostnames whose IPs go into the L3 drop set: always the update servers;
 # in "all" mode also the PSN block domains (minus the shared-CDN skip list).
 l3_hosts() {
-	local p r d
-	for p in $PREFIXES; do for r in $REGIONS; do echo "${p}${r}01.ps5.update.playstation.net"; done; done
+	local p r d prefixes
+	# "updates": only the d(ownload) servers. The f (update list) servers must
+	# stay reachable for the PSN connection test (GitHub #2); "all" cuts PSN
+	# anyway, so there every prefix and every preset domain is fair game.
+	prefixes="d"
+	[ "$(cfg blocklist updates)" = "all" ] && prefixes="$PREFIXES"
+	for p in $prefixes; do for r in $REGIONS; do echo "${p}${r}01.ps5.update.playstation.net"; done; done
 	if [ "$(cfg blocklist updates)" = "all" ]; then
 		effective_domains | grep -E '[a-z]' | while read -r d; do
 			case "$d" in *\**);; *)

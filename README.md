@@ -20,12 +20,12 @@ The block has several layers. Each one closes a different way around it:
 
 | # | Layer | What it does | What it stops |
 |---|---|---|---|
-| 1 | DNS block | dnsmasq answers "no such domain" for `*.ps5.update.playstation.net` | the normal lookup of the update server |
+| 1 | DNS block | dnsmasq answers "no such domain" for the update download servers (`d<region>01.ps5.update.playstation.net`) | the normal lookup of the update server |
 | 2 | DNS redirect | every DNS request from the console (port 53, any server, IPv4/IPv6) is answered by the router | manual DNS on the console (8.8.8.8 etc.) |
 | 3 | Strict DNS | external DNS is dropped **before** podkop | podkop routing the console completely and intercepting its DNS |
 | 4 | DoT / DoQ | port 853 is dropped | encrypted DNS |
 | 5 | DoH | ~90 addresses of public DNS/DoH resolvers are dropped (Cloudflare, Google, Quad9, AdGuard, Yandex, OpenDNS, NextDNS, …) | DNS over HTTPS |
-| 6 | L3 | update server IP addresses are dropped; the router resolves them itself and refreshes the list on a schedule | a console that already knows the server IP |
+| 6 | L3 (off by default) | update download server IP addresses are dropped; the router resolves them itself and refreshes the list on a schedule. These are shared CDN addresses, so this can also break PSN and online games | a console that already knows the server IP |
 
 All rules (except the dnsmasq entry) live in a dedicated nftables table `inet ps5block` at priority **−170**. That is before podkop's mangle chain (−150) and before zapret's queues, so a dropped packet never reaches them. Restarting the firewall, podkop or zapret does not touch the table.
 
@@ -39,7 +39,7 @@ packet from console ──► ps5block (−170): DoT / DoH / L3 / strict DNS ─
                    forward / zapret / WAN           dnsmasq: NXDOMAIN for the update domain
 ```
 
-Only `ps5.update.playstation.net` and its subdomains are blocked; that is system software. Games and patches come from other domains and keep working.
+Only the system update **download** servers are blocked: `d<region>01.ps5.update.playstation.net` (and the PS4 ones), plus the update CDNs. The update-**list** servers (`f<region>01…`) stay reachable on purpose: the PS5 looks them up during the PSN connection test, and blocking them (for example by blocking all of `update.playstation.net`) fails that test with **NW-102312-9**. So the console sees that an update exists but cannot download it. Games and patches come from other domains and keep working.
 
 ## What to block
 
@@ -47,7 +47,7 @@ The DNS layer has three presets (**Advanced → "What to block"**, or `option bl
 
 | Preset | Blocks | Games / store / PSN |
 |---|---|---|
-| **updates** (default) | system software update servers only (`update.playstation.net` + the Akamai update CDN) | keep working |
+| **updates** (default) | system update download servers only (`d<region>01.ps{5,4}.update.playstation.net` + the Akamai update CDNs); the update-list servers stay reachable for the PSN connection test | keep working |
 | **all** | every PlayStation/PSN server — downloads (incl. games), store, sign-in, community, STUN, APIs, `ribob01.net`, … | cut off |
 | **custom** | only the domains you add under "Extra blocked domains" | — |
 
@@ -88,19 +88,19 @@ The signature is checked on every `opkg update` / `apk update`; without the key 
 Download the `.ipk` or `.apk` from the [releases page](https://github.com/dyadf/luci-app-ps5block/releases) and copy it to the router (`-O` is needed when the router has no sftp server):
 
 ```sh
-scp -O luci-app-ps5block_1.5.0-r1_all.ipk root@192.168.1.1:/tmp/   # OpenWrt 22.03–24.10
-scp -O luci-app-ps5block-1.5.0-r1.apk     root@192.168.1.1:/tmp/   # OpenWrt 25.x and later
+scp -O luci-app-ps5block_1.6.0-r1_all.ipk root@192.168.1.1:/tmp/   # OpenWrt 22.03–24.10
+scp -O luci-app-ps5block-1.6.0-r1.apk     root@192.168.1.1:/tmp/   # OpenWrt 25.x and later
 ```
 
 On the router:
 
 ```sh
 # OpenWrt 22.03–24.10 (opkg)
-opkg install /tmp/luci-app-ps5block_1.5.0-r1_all.ipk
+opkg install /tmp/luci-app-ps5block_1.6.0-r1_all.ipk
 
 # OpenWrt 25.x and later (apk): with the key from keys/ in /etc/apk/keys/ the
 # signature is checked, without it --allow-untrusted is needed
-apk add /tmp/luci-app-ps5block-1.5.0-r1.apk
+apk add /tmp/luci-app-ps5block-1.6.0-r1.apk
 ```
 
 File checksums are in `SHA256SUMS` in the release.
@@ -134,7 +134,7 @@ The same guide is at the bottom of the LuCI page.
 | Strict DNS | auto (only for consoles podkop routes completely) | off |
 | DoT / DoQ | on | off |
 | DoH | on | off |
-| L3 (server IPs) | on | off |
+| L3 (server IPs) | off (shared CDN addresses) | off |
 
 In "Whole network" mode the layers that could affect other devices are off by default. They can be turned on in the "Protection layers" tab.
 
@@ -161,7 +161,7 @@ This is meant for your own console on your own network.
 - **podkop.** Compatible, including podkop's own DNS handling. podkop (and fw4/AdGuard) redirect LAN DNS at NAT priority −100; this package redirects the console's DNS at −160, so it **claims the console's queries first** and they always reach dnsmasq — the DNS block is not bypassed even when podkop owns port 53. This covers "Automatic" DNS on the console too (all of its port-53 traffic is caught, not only queries to external servers). The DoT/DoH/L3 drops run at −170, before podkop's −150, so update traffic never reaches the proxy. Only the console is affected; other clients keep using podkop's DNS. When the podkop list changes, the rules rebuild themselves on the next refresh (every 20 minutes by default) or at once with "Re-apply rules". **Do not put playstation domains into podkop lists**; the package warns if it finds them.
 - **zapret / zapret2.** Compatible. zapret works on outgoing WAN traffic, and dropped packets never get there.
 - **DoH on the router (https-dns-proxy etc.).** Compatible: it is dnsmasq's upstream, and the dnsmasq entry answers first.
-- **AdGuard Home.** If it replaces dnsmasq on port 53, the DNS layer does not work: add `||ps5.update.playstation.net^` to its blocklist. All other layers keep working.
+- **AdGuard Home.** If it replaces dnsmasq on port 53, the DNS layer does not work: add the download servers to its blocklist, e.g. the rule `/^d[a-z]{2}01\.ps[45]\.update\.playstation\.net$/` (not `||ps5.update.playstation.net^` — that also blocks the update-list servers and breaks the PSN connection). All other layers keep working.
 
 ## Forcing the console's DNS
 
@@ -214,6 +214,7 @@ Removal deletes the nftables table, the dnsmasq entry and the cron job. `/etc/co
 | "update domain still resolves" | DNS is not served by dnsmasq (e.g. AdGuard Home), or the entry was removed by hand. Press "Re-apply rules". |
 | The console still found an update | It was downloaded earlier (delete it on the console); the console is on another network; the console is not in the blocked list. |
 | Something other than updates breaks | Turn off L3 in "Protection layers": CDN addresses are shared with other services. |
+| PSN connection test fails with **NW-102312-9** | The update-list servers are blocked. Remove `update.playstation.net` / `ps5.update.playstation.net` from "Extra blocked domains" (1.6.0 does this automatically for the old default) and keep the preset on "Updates only". |
 
 ## Limitations
 
@@ -244,9 +245,12 @@ JSHN=/path/to/jshn.sh PATH=/path/to/openwrt-host-tools/bin:$PATH tests/run.sh
 
 # LuCI page: strings from the router never end up as HTML
 node tests/view.test.js
+
+# translations: every UI string is in the .pot and translated in ru
+node tests/po.test.js
 ```
 
-`tests/run.sh` covers enable/disable, the nftables rules, dnsmasq, cron, the update server list, consoles, podkop, rpcd, hotplug, migration from the old scripts and live traffic through a bridge with a "console" and a "phone" (158 checks).
+`tests/run.sh` covers enable/disable, the nftables rules, dnsmasq, cron, the update server list, consoles, podkop, rpcd, hotplug, migration from the old scripts and live traffic through a bridge with a "console" and a "phone" (174 checks).
 
 The package was also tested in an emulated OpenWrt environment: busybox ash, the real `uci`, `jshn`, `jsonfilter`, `opkg` and `apk` 3.0 built from OpenWrt sources, the real `nft` with a Linux kernel; installation, reinstallation and removal with opkg and apk, installation from the signed apk feed; rendering of the LuCI page in English and Russian.
 

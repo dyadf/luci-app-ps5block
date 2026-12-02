@@ -364,8 +364,8 @@ return view.extend({
 		o.default = '1'; o.depends('mode', 'mac');
 		o = s.taboption('layers', form.Flag, 'block_doh', _('Block DoH resolvers'), _('Drop connections to well-known public DNS-over-HTTPS resolvers.'));
 		o.default = '1'; o.depends('mode', 'mac');
-		o = s.taboption('layers', form.Flag, 'l3_block', _('Block update servers by IP (L3)'), _('Drop update server addresses directly. The list is refreshed by the router in the background.'));
-		o.default = '1'; o.depends('mode', 'mac');
+		o = s.taboption('layers', form.Flag, 'l3_block', _('Block update servers by IP (L3)'), _('Drop the update download servers by IP address as well. Off by default: they sit on shared CDN addresses, so this can also break PSN sign-in, the store and online games. The list is refreshed by the router in the background.'));
+		o.default = '0'; o.depends('mode', 'mac');
 
 		/* layers - whole network mode (safer defaults) */
 		o = s.taboption('layers', form.Flag, 'global_force_dns', _('DNS redirect'), _('Answer every DNS request in the network from the router. Compatible with podkop (it needs clients to use the router DNS anyway).'));
@@ -390,13 +390,13 @@ return view.extend({
 		o.default = '9021';
 
 		o = s.taboption('advanced', form.ListValue, 'blocklist', _('What to block (DNS)'),
-			_('<b>Updates only</b>: system software update servers; games, the store and PSN keep working. <b>All PSN servers</b>: also blocks downloads (incl. games), store, sign-in and social — the console is cut off from Sony. <b>Custom</b>: only the list below.'));
+			_('<b>Updates only</b>: the system update download servers; PSN sign-in, games and the store keep working. <b>All PSN servers</b>: also blocks downloads (incl. games), store, sign-in and social — the console is cut off from Sony. <b>Custom</b>: only the list below.'));
 		o.value('updates', _('Updates only (recommended)'));
 		o.value('all', _('All PSN servers'));
 		o.value('custom', _('Custom list only'));
 		o.default = 'updates';
 
-		o = s.taboption('advanced', form.DynamicList, 'domain', _('Extra blocked domains'), _('Blocked together with all subdomains, on top of the preset above (for "Custom", this is the whole list).'));
+		o = s.taboption('advanced', form.DynamicList, 'domain', _('Extra blocked domains'), _('Blocked together with all subdomains, on top of the preset above (for "Custom", this is the whole list). Do not add update.playstation.net or ps5.update.playstation.net: that also blocks the update-list servers and breaks the PSN connection (NW-102312-9).'));
 		o.datatype = 'hostname';
 
 		o = s.taboption('advanced', form.DynamicList, 'resolver', _('Resolvers for the address list'), _('Public DNS servers the router asks for update server addresses.'));

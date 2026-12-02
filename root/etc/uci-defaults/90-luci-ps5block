@@ -29,9 +29,14 @@ fi
 	sed -i '/ps5block\.sh refresh/d' /etc/crontabs/root
 
 # 2) ps5_update_block.sh (41 dnsmasq "address" entries, incl. game download domains)
+# Entries that ps5block itself manages (listed in /etc/ps5block.dns) are not the
+# old script's: our "updates" preset now blocks the d<region>01 servers by name.
+ours=" $(cat /etc/ps5block.dns 2>/dev/null) "
 dns_changed=0
 for s in $(uci -q show dhcp | sed -n "s/^dhcp\.\([^.=]*\)=dnsmasq$/\1/p"); do
 	for a in $(uci -q get "dhcp.$s.address"); do
+		d="${a#/}"; d="${d%/}"
+		case "$ours" in *" $d "*) continue ;; esac
 		case "$a" in
 			/[dfh][a-z][a-z]01.ps5.update.playstation.net/|/sgst.prod.dl.playstation.net/|/gs2.ww.prod.dl.playstation.net/)
 				uci -q del_list "dhcp.$s.address=$a" && dns_changed=1 ;;
@@ -42,6 +47,19 @@ if [ "$dns_changed" = "1" ]; then
 	uci -q commit dhcp
 	logger -t ps5block "migration: removed dnsmasq entries of ps5_update_block.sh (now managed by ps5block)"
 	[ -n "$IPKG_INSTROOT" ] || /etc/init.d/dnsmasq restart >/dev/null 2>&1
+fi
+
+# 3) up to 1.5.x the shipped config added ps5.update.playstation.net as an
+# extra blocked domain. That also blocks the update-list servers and breaks the
+# PSN connection test (NW-102312-9, GitHub #2), so drop it - except in "custom"
+# mode, where the domain list is the user's own choice.
+if [ "$fresh" = "0" ] && [ "$(uci -q get ps5block.main.blocklist)" != "custom" ] && \
+	uci -q get ps5block.main.domain | tr ' ' '\n' | grep -qx 'ps5.update.playstation.net'; then
+	uci -q del_list ps5block.main.domain='ps5.update.playstation.net'
+	# a plain option (not a list) holding just that value
+	[ "$(uci -q get ps5block.main.domain)" = "ps5.update.playstation.net" ] && uci -q delete ps5block.main.domain
+	uci -q commit ps5block
+	logger -t ps5block "migration: removed ps5.update.playstation.net from extra domains (it breaks the PSN connection)"
 fi
 
 # keep the console protected: a fresh install that replaces a working old

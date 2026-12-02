@@ -1,9 +1,45 @@
-# PlayStation system software update servers (PS4 + PS5).
-# Blocking these stops console system-software updates; games, patches, the
-# store and PSN keep working. Each entry blocks the domain and all subdomains.
+# PlayStation system software update DOWNLOAD servers (PS5 + PS4).
+# Blocking these stops the console from downloading a system update; PSN
+# sign-in, the store and online games keep working. Each entry blocks the
+# domain and all its subdomains.
 #
-# update.playstation.net covers every d/f/h<region>01.ps{4,5}.update.playstation.net
-# server and al02.cdn.update.playstation.net.
-update.playstation.net
-# Akamai (edgesuite) update CDN: a01.cdn.update.playstation.org.edgesuite.net
+# Update hosts follow <d|f|h><region>01.ps{4,5}.update.playstation.net:
+#   d - download (the update image)   -> blocked here
+#   f - update list (version check)   -> NOT blocked: the PSN connection test
+#       looks it up, and NXDOMAIN there fails with NW-102312-9 (GitHub #2)
+#   h - release notes / EULA pages    -> NOT blocked
+# So the parent update.playstation.net is deliberately NOT listed.
+#
+# PS5 download servers
+dau01.ps5.update.playstation.net
+dbr01.ps5.update.playstation.net
+dcn01.ps5.update.playstation.net
+deu01.ps5.update.playstation.net
+dhk01.ps5.update.playstation.net
+djp01.ps5.update.playstation.net
+dkr01.ps5.update.playstation.net
+dmx01.ps5.update.playstation.net
+dru01.ps5.update.playstation.net
+dsa01.ps5.update.playstation.net
+dtw01.ps5.update.playstation.net
+duk01.ps5.update.playstation.net
+dus01.ps5.update.playstation.net
+# PS4 download servers
+dau01.ps4.update.playstation.net
+dbr01.ps4.update.playstation.net
+dcn01.ps4.update.playstation.net
+deu01.ps4.update.playstation.net
+dhk01.ps4.update.playstation.net
+djp01.ps4.update.playstation.net
+dkr01.ps4.update.playstation.net
+dmx01.ps4.update.playstation.net
+dru01.ps4.update.playstation.net
+dsa01.ps4.update.playstation.net
+dtw01.ps4.update.playstation.net
+duk01.ps4.update.playstation.net
+dus01.ps4.update.playstation.net
+# Akamai (edgesuite) update CDNs, in case the console looks them up directly:
+#   ps5.cdn.update.playstation.net.edgesuite.net (dus01 -> al03.cdn.update... -> this)
+#   a01.cdn.update.playstation.org.edgesuite.net
+update.playstation.net.edgesuite.net
 update.playstation.org.edgesuite.net

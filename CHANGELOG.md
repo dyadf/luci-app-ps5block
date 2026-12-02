@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.6.0-r1 — 2026-12-02
+
+### Fixed
+- **The default "Updates only" blocklist broke the PSN connection (NW-102312-9, GitHub #2).**
+  It blocked all of `update.playstation.net`, and the shipped config added
+  `ps5.update.playstation.net` as an extra domain. That subtree also holds the
+  `f<region>01` update-**list** servers, which the PS5 looks up during the PSN connection
+  test. The preset now blocks only the `d<region>01` **download** servers (PS5 and PS4, all
+  13 regions) plus the update CDNs, now including `update.playstation.net.edgesuite.net`
+  (the real CNAME target `ps5.cdn.update.playstation.net.edgesuite.net` was missing). The
+  console still learns that an update exists but cannot download it. Thanks to @Mbn999 for
+  tracing the CNAME chain and testing on real hardware.
+- **Upgrade migration:** the old default extra domain `ps5.update.playstation.net` is removed
+  from existing configs (except in "custom" mode, where the list is the user's own). The
+  old-script cleanup no longer deletes the `d<region>01` entries ps5block itself manages.
+
+### Changed
+- **L3 (block by IP) is now off by default** and, in "updates" mode, resolves only the download
+  servers. Update servers share Akamai CDN addresses with PSN, the store and games, so dropping
+  them by IP broke PSN sign-in and online games (GitHub #2). Existing configs keep their
+  current setting — turn L3 off in "Protection layers" if PSN or games misbehave.
+- LuCI and the README warn against adding `update.playstation.net` / `ps5.update.playstation.net`
+  as extra domains; the AdGuard Home advice now uses a download-server-only rule.
+
+### Tests
+- `tests/po.test.js` checks translation coverage (missing / untranslated / placeholder mismatch).
+- 14 new backend checks for the narrower preset, L3 scope and the upgrade migration (174 total).
+
 ## 1.5.1-r1 — 2026-10-10
 
 ### Fixed

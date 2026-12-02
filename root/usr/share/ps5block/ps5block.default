@@ -24,7 +24,10 @@ config ps5block 'main'
 	#list dns_server '8.8.8.8'
 	option block_dot '1'
 	option block_doh '1'
-	option l3_block '1'
+	# L3 drops the update download servers by IP. Off by default: they sit on
+	# shared Akamai CDN addresses, so dropping them can also break PSN sign-in,
+	# the store and online games (GitHub #2). The DNS block is enough normally.
+	option l3_block '0'
 
 	# Layers for "global" mode (every LAN client) - safer defaults
 	option global_force_dns '1'
@@ -38,12 +41,14 @@ config ps5block 'main'
 	option payload_port '9021'
 
 	# What to block (DNS layer):
-	#   updates - system software updates only (default; games/PSN keep working)
+	#   updates - system update downloads only (default; games/PSN keep working)
 	#   all     - every PlayStation/PSN server (updates, downloads, store, social)
 	#   custom  - only the domains listed below
 	option blocklist 'updates'
-	# Extra domains to block on top of the preset (blocked with all subdomains)
-	list domain 'ps5.update.playstation.net'
+	# Extra domains to block on top of the preset (blocked with all subdomains).
+	# Do not add ps5.update.playstation.net or update.playstation.net: that also
+	# blocks the update-list servers and breaks the PSN connection (NW-102312-9).
+	#list domain 'example.com'
 	list resolver '1.1.1.1'
 	list resolver '8.8.8.8'
 

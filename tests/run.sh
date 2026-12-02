@@ -208,12 +208,15 @@ check "force_dns rule" has_rule force_dns
 check "force_dns redirects only external DNS (router-directed left alone)" "ruleset | grep 'comment \"force_dns\"' | grep -q 'fib daddr type != local'"
 check "dot rule" has_rule dot
 check "doh4 + doh6 rules" 'has_rule doh4 && has_rule doh6'
-check "l3 rules" 'has_rule l3_v4 && has_rule l3_v6'
+check "L3 off by default (shared CDN addresses, GitHub #2)" '! has_rule l3_v4 && ! has_rule l3_v6'
+U set ps5block.main.l3_block=1; U commit ps5block; P apply >/dev/null
+check "l3 rules when enabled" 'has_rule l3_v4 && has_rule l3_v6'
 check "no strict DNS without podkop" '! has_rule dns_strict'
 check "rules match console MAC" "ruleset | grep 'comment \"dot\"' | grep -q 'ether saddr @consoles'"
 check "DoH rule spares port 53" "ruleset | grep 'comment \"doh4\"' | grep -q 'th dport != 53'"
 check "chains at -170 / -160" "nft -y list table inet ps5block | grep -q 'priority -170' && nft -y list table inet ps5block | grep -q 'priority -160'"
-check "dnsmasq entry added" grep -q "/ps5.update.playstation.net/" "$TR/root/etc/config/dhcp"
+check "dnsmasq entry added (download server)" grep -q "/dus01.ps5.update.playstation.net/" "$TR/root/etc/config/dhcp"
+check "update-list server stays resolvable (no parent / ps5.update / fus01 block)" "! grep -qE '/(ps5\\.)?update\\.playstation\\.net/|fus01' '$TR/root/etc/config/dhcp'"
 check "own dnsmasq entry kept" grep -q "/my.own.entry/" "$TR/root/etc/config/dhcp"
 check "dnsmasq restarted" grep -q "dnsmasq restart" "$TR/svc"
 check "cron line */20" grep -q '^\*/20 \* \* \* \* .*ps5block refresh .*#ps5block$' "$TR/root/etc/crontabs/root"
@@ -258,11 +261,13 @@ dus01.ps5.update.playstation.net aaaa 2a02:26f0:1::1
 dus01.ps5.update.playstation.net aaaa fd00::1
 EOF
 P refresh >/dev/null
-check "public IPv4 loaded" "setelems upd4 | grep -q 23.45.67.89 && setelems upd4 | grep -q 23.45.67.90"
+check "public IPv4 of the download server loaded" "setelems upd4 | grep -q 23.45.67.89"
+check "update-list server (fus01) NOT dropped by IP in updates mode" "! setelems upd4 | grep -q 23.45.67.90"
+check "l3-hosts: only d(ownload) servers in updates mode" "[ -z \"\$(P l3-hosts | grep -v '^d')\" ] && [ \"\$(P l3-hosts | grep -c .)\" = 13 ]"
 check "private / fake-ip filtered" "! setelems upd4 | grep -qE '10.0.0.1|198.18.0.5'"
 check "resolver addresses not taken as answers" "! setelems upd4 | grep -qE '1.1.1.1|8.8.8.8'"
 check "global IPv6 loaded, ULA filtered" "setelems upd6 | grep -q 2a02:26f0:1::1 && ! setelems upd6 | grep -q fd00"
-check "status: L3 counts" "[ \"\$(J '@.layers.l3.v4')\" = 2 ] && [ \"\$(J '@.layers.l3.v6')\" = 1 ]"
+check "status: L3 counts" "[ \"\$(J '@.layers.l3.v4')\" = 1 ] && [ \"\$(J '@.layers.l3.v6')\" = 1 ]"
 n="$(grep -c 'update server list' "$TR/log")"
 P refresh >/dev/null
 check "unchanged refresh is silent" "[ \"\$(grep -c 'update server list' '$TR/log')\" = '$n' ]"
@@ -297,6 +302,7 @@ check "all: playstation.com is in the L3 drop set" "setelems upd4 | grep -q 54.2
 check "all: feature.api.playstation.com is in the L3 drop set" "setelems upd4 | grep -q 95.100.107.187"
 check "all: psndl.net is in the L3 drop set" "setelems upd4 | grep -q 172.67.162.196"
 check "all: shared-CDN domain is NOT dropped by IP (skip list)" "! setelems upd4 | grep -q 23.99.99.99"
+check "all: l3-hosts also covers the f/h update servers" "P l3-hosts | grep -q '^fus01' && P l3-hosts | grep -q '^hus01'"
 U set ps5block.main.blocklist=updates; U commit ps5block; P apply >/dev/null; P refresh >/dev/null
 check "updates: PSN domains are not pulled into L3" "! setelems upd4 | grep -q 23.55.55.55 && ! setelems upd4 | grep -q 54.219.41.133"
 check "updates: update servers still in L3" "setelems upd4 | grep -q 23.45.67.89"
@@ -352,9 +358,13 @@ U set ps5block.main.refresh_interval=20; U commit ps5block
 section "blocklist modes (DNS domains)"
 DHCP="$TR/root/etc/config/dhcp"
 P apply >/dev/null
-check "updates preset blocks update.playstation.net" "grep -q '/update.playstation.net/' '$DHCP'"
-check "updates preset blocks the update CDN" "grep -q '/update.playstation.org.edgesuite.net/' '$DHCP'"
-check "updates preset does NOT block downloads (dl.playstation.net)" "! grep -q '/dl.playstation.net/' '$DHCP'"
+check "updates preset blocks every PS5 download server (13 regions)" "[ \"\$(grep -cE '/d[a-z]{2}01\\.ps5\\.update\\.playstation\\.net/' '$DHCP')\" = 13 ]"
+check "updates preset blocks PS4 download servers" "grep -q '/dus01.ps4.update.playstation.net/' '$DHCP'"
+check "updates preset blocks both update CDNs" "grep -q '/update.playstation.org.edgesuite.net/' '$DHCP' && grep -q '/update.playstation.net.edgesuite.net/' '$DHCP'"
+check "updates preset does NOT block the parent update.playstation.net (PSN test)" "! grep -q '/update.playstation.net/' '$DHCP'"
+check "updates preset does NOT block update-list / html servers (f/h)" "! grep -qE '/[fh][a-z]{2}01\\.ps[45]\\.update' '$DHCP'"
+check "updates preset does NOT block game downloads (dl.playstation.net)" "! grep -q '/dl.playstation.net/' '$DHCP'"
+check "status: DNS test still blocked with the narrower preset" "[ \"\$(J '@.layers.dns.test')\" = blocked ]"
 U set ps5block.main.blocklist=all; U commit ps5block; P apply >/dev/null
 check "all preset blocks downloads" "grep -q '/dl.playstation.net/' '$DHCP'"
 check "all preset blocks community" "grep -q '/community.playstation.net/' '$DHCP'"
@@ -366,9 +376,9 @@ check "all preset still blocks updates" "grep -q '/update.playstation.net/' '$DH
 U set ps5block.main.blocklist=custom; U -q delete ps5block.main.domain
 U add_list ps5block.main.domain=example.test; U commit ps5block; P apply >/dev/null
 check "custom blocks only the user list" "grep -q '/example.test/' '$DHCP' && ! grep -q '/dl.playstation.net/' '$DHCP' && ! grep -q '/update.playstation.net/' '$DHCP'"
-U -q delete ps5block.main.domain; U add_list ps5block.main.domain=ps5.update.playstation.net
+U -q delete ps5block.main.domain
 U set ps5block.main.blocklist=updates; U commit ps5block; P apply >/dev/null
-check "switching back to updates removed the all-only entries" "! grep -q '/dl.playstation.net/' '$DHCP' && grep -q '/update.playstation.net/' '$DHCP'"
+check "switching back to updates removed the all-only entries" "! grep -q '/dl.playstation.net/' '$DHCP' && ! grep -q '/update.playstation.net/' '$DHCP' && grep -q '/dus01.ps5.update.playstation.net/' '$DHCP'"
 
 section "payloads (config, no network)"
 check "default payload port is 9021" "[ \"\$(J '@.payload_port')\" = 9021 ]"
@@ -462,6 +472,24 @@ check "old conf removed" "[ ! -e '$TR/root/etc/ps5block.conf' ]"
 U set ps5block.main.mode=global; U commit ps5block
 ( cd "$TR/root/etc/uci-defaults" && . ./90-luci-ps5block )
 check "second run keeps user settings" "[ \"\$(U get ps5block.main.mode)\" = global ]"
+
+section "upgrade migration (GitHub #2)"
+setup
+# an existing install: our own d-server entry is listed in the state file
+echo "dus01.ps5.update.playstation.net update.playstation.net.edgesuite.net" > "$TR/root/etc/ps5block.dns"
+U add_list dhcp.@dnsmasq[0].address=/dus01.ps5.update.playstation.net/; U commit dhcp
+U -q delete ps5block.main.domain
+U add_list ps5block.main.domain=ps5.update.playstation.net; U add_list ps5block.main.domain=keep.example; U commit ps5block
+( cd "$TR/root/etc/uci-defaults" && . ./90-luci-ps5block )
+check "migration keeps the entries ps5block itself manages" "grep -q '/dus01.ps5.update.playstation.net/' '$TR/root/etc/config/dhcp'"
+check "migration drops the old default extra domain ps5.update.playstation.net" "! U get ps5block.main.domain | grep -q 'ps5.update.playstation.net'"
+check "migration keeps the user's other extra domains" "U get ps5block.main.domain | grep -q keep.example"
+U -q delete ps5block.main.domain; U set ps5block.main.domain=ps5.update.playstation.net; U commit ps5block
+( cd "$TR/root/etc/uci-defaults" && . ./90-luci-ps5block )
+check "migration also handles domain set as a plain option" "! U -q get ps5block.main.domain"
+U set ps5block.main.blocklist=custom; U add_list ps5block.main.domain=ps5.update.playstation.net; U commit ps5block
+( cd "$TR/root/etc/uci-defaults" && . ./90-luci-ps5block )
+check "custom mode: the user's own list is left alone" "U get ps5block.main.domain | grep -q 'ps5.update.playstation.net'"
 
 # --------------------------------------------------------- live traffic ------
 section "live traffic (bridge, console + phone)"
